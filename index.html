@@ -1606,6 +1606,12 @@ function evidenceVerdict(value) {
   return ["TRUE", "FALSE", "UNVERIFIED"].includes(value) ? value : "UNVERIFIED";
 }
 
+function nliLine(p) {
+  const n = p && p.nli; if (!n) return "";
+  const f = v => (typeof v === "number" ? v.toFixed(2) : "–");
+  return `<div class="ev-nli" style="font-size:11px;opacity:.7;margin-top:4px">NLI scores · entails ${f(n.entailment)} · neutral ${f(n.neutral)} · contradicts ${f(n.contradiction)}</div>`;
+}
+
 function groupEvidence(items) {
   const groups = new Map();
   const rank = p => p.stance === "supports" || p.stance === "contradicts" ? 0 : 1;
@@ -1624,7 +1630,7 @@ function groupEvidence(items) {
     const group = groups.get(key);
     const summary = String(item.summary || "").trim();
     if (summary && !group.passages.some(p => p.summary === summary && p.stance === item.stance)) {
-      group.passages.push({summary, stance: item.stance});
+      group.passages.push({summary, stance: item.stance, nli: item.nli});
     }
   }
   for (const group of groups.values()) {
@@ -1673,7 +1679,7 @@ function renderResult(result, text) {
   if (result.method === "web_evidence" || result.method === "hybrid" || result.method === "hybrid_low_signal") {
     methodBadge.className = "method-badge";
     methodIcon.textContent  = result.method === "hybrid_low_signal" ? "🟡" : "🔍";
-    methodLabel.textContent = `Evidence search: ${result.retrieval_stats?.searches_succeeded ?? result.sources_searched} search service(s), ${result.retrieval_stats?.feeds_searched ?? 0} feed(s) available, ${result.retrieval_stats?.articles_checked ?? 0} pages checked`;
+    methodLabel.textContent = `Evidence search: ${result.retrieval_stats?.searches_succeeded ?? result.sources_searched} search service(s), ${result.retrieval_stats?.articles_checked ?? 0} pages checked`;
   } else if (result.method === "knowledge_base") {
     methodBadge.className   = "method-badge";
     methodIcon.textContent  = "📚";
@@ -1689,12 +1695,6 @@ function renderResult(result, text) {
   let reasonNode = document.getElementById("decision-reason");
   if (!reasonNode) { reasonNode = document.createElement("p"); reasonNode.id = "decision-reason"; verdictCard.appendChild(reasonNode); }
   reasonNode.textContent = (result.reason || "No decision explanation supplied.").replace(/\s*Classifier scores are not probabilities that a claim is true or false\./g, "").replace(/\s*The classifier score is not a probability that the claim is true or false\./g, "");
-  let statusNode = document.getElementById("search-status");
-  if (!statusNode) { statusNode = document.createElement("p"); statusNode.id = "search-status"; verdictCard.appendChild(statusNode); }
-  const services = result.retrieval_stats?.services || {};
-  const serviceNames = {web:"Web search", wikipedia:"Wikipedia search", gdelt:"GDELT news search", punch_feed:"PUNCH feed", premium_feed:"Premium Times feed"};
-  const failed = Object.entries(services).filter(([,state]) => state === "unavailable").map(([name]) => serviceNames[name] || "A search service");
-  statusNode.textContent = failed.length ? `Unavailable during this check: ${failed.join(", ")}. Results may be incomplete.` : "";
 
   // Evidence cards
   const evidenceSection = document.getElementById("evidence-section");
@@ -1717,7 +1717,7 @@ function renderResult(result, text) {
           <span class="ev-stance ${ev.stance}">${stanceLabel}</span>
         </div>
         ${ev.title ? `<div class="ev-title">${escapeHTML(ev.title)}</div>` : ""}
-        ${ev.passages.map(p => `<div class="ev-summary"><strong>${p.stance === "supports" ? "Supporting passage" : p.stance === "contradicts" ? "Contradicting passage" : "Related passage"}</strong><br>${escapeHTML(p.summary)}</div>`).join("")}
+        ${ev.passages.map(p => `<div class="ev-summary"><strong>${p.stance === "supports" ? "Supporting passage" : p.stance === "contradicts" ? "Contradicting passage" : "Related passage"}</strong><br>${escapeHTML(p.summary)}${nliLine(p)}</div>`).join("")}
         <div class="ev-footer">
           ${ev.published_date ? `<span class="ev-date">🗓 ${escapeHTML(ev.published_date.slice(0,10))}</span>` : ""}
           ${ev.url ? `<a class="ev-link" href="${escapeHTML(ev.url)}" target="_blank" rel="noopener noreferrer">🔗 Read article</a>` : ""}
